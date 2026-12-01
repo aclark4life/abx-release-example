@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Stub docker for the release and Evergreen dry runs. It stands in for the
-# containers the tools use:
+# Stub docker for the release dry run. It stands in for the containers the
+# tools use:
 #
 #   - ECR login: consumes the password and reports success.
 #   - SilkBomb `update`: copies the input SBOM to the output path.
 #   - SilkBomb `augment`: checks that the SBOM exists.
 #   - SilkBomb `upload`: checks the repository, branch, and SBOM path.
-#   - Garasign: writes a placeholder signature. The GitHub action sends the
-#     file list on stdin; the Evergreen script passes it as positional
-#     arguments.
+#   - Garasign: writes a placeholder signature. The action sends the file
+#     list on stdin.
 #
 # Any other container is an error: a dry run must not silently pass a step it
 # cannot simulate.
@@ -37,7 +36,6 @@ sbom_in=""
 sbom_out=""
 repo=""
 branch=""
-sign_base=""
 
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
@@ -51,12 +49,6 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     --sbom-out) sbom_out="${args[$((i + 1))]}" ;;
     --repo) repo="${args[$((i + 1))]}" ;;
     --branch) branch="${args[$((i + 1))]}" ;;
-    -c | -ec)
-      next="${args[$((i + 1))]}"
-      case "$next" in
-        *gpgloader*) sign_base=$((i + 2)) ;;
-      esac
-      ;;
   esac
 done
 
@@ -110,22 +102,7 @@ if [ "$mode" = "upload" ]; then
   exit 0
 fi
 
-sign_count=$(( ${#args[@]} - ${sign_base:-${#args[@]}} ))
-if [ "$sign_count" -ge 3 ]; then
-  out_file=$(map_path "${args[$((sign_base + 1))]}")
-  in_file=$(map_path "${args[$((sign_base + 2))]}")
-  [ -f "$in_file" ] || die "no such artifact: $in_file"
-  mkdir -p "$(dirname "$out_file")"
-  printf 'stub signature for %s\n' "$in_file" >"$out_file"
-  echo "docker stub: wrote placeholder signature $out_file"
-  exit 0
-fi
-
-if [ -n "$sign_base" ] && [ "$sign_count" -ne 0 ]; then
-  die "signing call has no key, output, and input"
-fi
-
-# The GitHub gpg-sign action pipes the file list on stdin.
+# The gpg-sign action pipes the file list on stdin.
 count=0
 while IFS= read -r -d '' file; do
   printf 'stub signature for %s\n' "$file" >"$file.sig"
